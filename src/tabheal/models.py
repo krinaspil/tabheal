@@ -188,6 +188,7 @@ class HealSpec:
         "--",
     )
     schema: TargetSchema | None = None
+    header_rows: int = 1
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize HealSpec to a JSON-compatible dictionary."""
@@ -198,6 +199,7 @@ class HealSpec:
             "sheet_name": self.sheet_name,
             "header_row_index": self.header_row_index,
             "header_source_line": self.header_source_line,
+            **({"header_rows": self.header_rows} if self.header_rows != 1 else {}),
             "source_headers": list(self.source_headers),
             "mappings": [m.to_dict() for m in self.mappings],
             "date_order": self.date_order,
@@ -218,6 +220,7 @@ class HealSpec:
             sheet_name=data.get("sheet_name"),
             header_row_index=int(data.get("header_row_index", 0)),
             header_source_line=int(data.get("header_source_line", 1)),
+            header_rows=int(data.get("header_rows", 1)),
             source_headers=tuple(str(h) for h in data.get("source_headers", ())),
             mappings=tuple(ColumnMapping.from_dict(m) for m in data.get("mappings", ())),
             date_order=str(data.get("date_order", "auto")),

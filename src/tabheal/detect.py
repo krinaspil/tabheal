@@ -6,6 +6,7 @@ import re
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
+from itertools import zip_longest
 
 from tabheal.ingest import RawTable
 from tabheal.models import TargetSchema
@@ -161,13 +162,35 @@ def _non_text_ratio(cells: Sequence[str]) -> float:
     return non_text / len(non_empty)
 
 
+def _header_cells(table: RawTable, last: int, header_rows: int) -> list[str]:
+    if header_rows == 1:
+        return list(table.rows[last].cells)
+    if header_rows < 1 or header_rows > last + 1:
+        raise ValueError("header_rows does not fit the saved header position")
+
+    rows = table.rows[last + 1 - header_rows : last + 1]
+    headers = []
+    for column in zip_longest(*(row.cells for row in rows), fillvalue=""):
+        parts: list[str] = []
+        for cell in column:
+            label = cell.strip()
+            # Excel ingestion repeats the same label down vertically merged cells.
+            if label and (not parts or parts[-1] != label):
+                parts.append(label)
+        headers.append(" ".join(parts))
+    return headers
+
+
 def detect_header(
     table: RawTable,
     schema: TargetSchema | None = None,
     *,
     max_scan_rows: int = 30,
+    header_rows: int = 1,
 ) -> HeaderDetection:
-    """Locate the header row using non-empty density, type transition, and optional schema match."""
+    """Score consecutive header rows as one label per column, reporting the last header row."""
+    if not isinstance(header_rows, int) or isinstance(header_rows, bool) or header_rows < 1:
+        raise ValueError("header_rows must be a positive integer")
     if not table.rows:
         raise ValueError("Cannot detect header: table is empty")
 
@@ -192,12 +215,18 @@ def detect_header(
                 if norm_alias:
                     schema_tokens.add(norm_alias)
 
-    best_idx = scan_indices[0]
+    best_idx = -1
+    best_headers: list[str] = []
     best_score = float("-inf")
     best_confidence = 0.0
 
-    for idx in scan_indices:
-        cells = table.rows[idx].cells
+    for start in scan_indices:
+        idx = start + header_rows - 1
+        if idx >= len(table.rows):
+            break
+        if header_rows > 1 and _is_blank_row(table.rows[idx].cells):
+            continue
+        cells = _header_cells(table, idx, header_rows)
         non_empty = [c.strip() for c in cells if c.strip() != ""]
         n_non_empty = len(non_empty)
 
@@ -205,6 +234,9 @@ def detect_header(
         classes = [_classify_cell(c) for c in non_empty]
         text_count = sum(1 for kind in classes if kind == "text")
         text_ratio = text_count / n_non_empty
+        if header_rows > 1:
+            # A text prefix must not disguise a numeric data row as column labels.
+            text_ratio = min(text_ratio, 1.0 - _non_text_ratio(table.rows[idx].cells))
         unique_ratio = len({c.lower() for c in non_empty}) / n_non_empty
 
         penalty = 0.0
@@ -224,6 +256,12 @@ def detect_header(
         else:
             transition_score = 0.0
 
+        if header_rows > 1 and unique_ratio == 1.0:
+            groups = [c.strip() for c in table.rows[start].cells if c.strip()]
+            # A merged group splitting into unique labels is evidence even above dirty data.
+            if len(set(groups)) < len(groups):
+                transition_score = text_ratio
+
         schema_score = 0.0
         if schema is not None and schema.columns and schema_tokens:
             matched = sum(1 for c in non_empty if _normalize_token(c) in schema_tokens)
@@ -241,16 +279,19 @@ def detect_header(
         if score > best_score:
             best_score = score
             best_idx = idx
+            best_headers = cells
             conf = base_quality - (0.5 * penalty)
             if schema is not None and schema_score > 0:
                 conf = max(conf, 0.45 * density + 0.55 * schema_score)
             best_confidence = round(max(0.0, min(1.0, conf)), 4)
 
+    if best_idx < 0:
+        raise ValueError("Cannot detect header: not enough rows for header_rows")
     header_row = table.rows[best_idx]
-    header_non_empty = sum(1 for c in header_row.cells if c.strip() != "")
+    header_non_empty = sum(1 for c in best_headers if c.strip() != "")
     expected_width = max(ref_width, header_non_empty)
 
-    preamble_lines = [row.source_line for row in table.rows[:best_idx]]
+    preamble_lines = [row.source_line for row in table.rows[: best_idx + 1 - header_rows]]
 
     footer_lines: list[int] = []
     for idx in range(len(table.rows) - 1, best_idx, -1):
@@ -266,7 +307,7 @@ def detect_header(
     return HeaderDetection(
         header_row_index=best_idx,
         header_source_line=header_row.source_line,
-        headers=list(header_row.cells),
+        headers=best_headers,
         preamble_lines=preamble_lines,
         footer_lines=footer_lines,
         confidence=best_confidence,

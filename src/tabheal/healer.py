@@ -7,7 +7,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any, Literal
 
-from tabheal.detect import HeaderDetection, detect_header, is_footer_row
+from tabheal.detect import HeaderDetection, _header_cells, detect_header, is_footer_row
 from tabheal.ingest import RawRow, RawTable, ingest_file
 from tabheal.mapper import MappingResult, map_columns
 from tabheal.models import (
@@ -80,10 +80,11 @@ def _resolve_header_from_spec(table: RawTable, spec: HealSpec) -> HeaderDetectio
         )
 
     header_row = table.rows[header_idx]
-    header_non_empty = sum(1 for c in header_row.cells if c.strip() != "")
+    headers = _header_cells(table, header_idx, spec.header_rows)
+    header_non_empty = sum(1 for c in headers if c.strip() != "")
     expected_width = max(1, header_non_empty)
 
-    preamble_lines = [row.source_line for row in table.rows[:header_idx]]
+    preamble_lines = [row.source_line for row in table.rows[: header_idx + 1 - spec.header_rows]]
     footer_lines: list[int] = []
     for idx in range(len(table.rows) - 1, header_idx, -1):
         row = table.rows[idx]
@@ -98,7 +99,7 @@ def _resolve_header_from_spec(table: RawTable, spec: HealSpec) -> HeaderDetectio
     return HeaderDetection(
         header_row_index=header_idx,
         header_source_line=header_row.source_line,
-        headers=list(header_row.cells),
+        headers=headers,
         preamble_lines=preamble_lines,
         footer_lines=footer_lines,
         confidence=1.0,
@@ -243,6 +244,7 @@ class Healer:
         encoding: str | None = None,
         delimiter: str | None = None,
         sheet: str | int | None = None,
+        header_rows: int = 1,
         fuzzy_threshold: float | None = None,
         date_order: DateOrder | None = None,
         drop_empty_rows: bool | None = None,
@@ -272,6 +274,7 @@ class Healer:
             table = ingest_file(source, encoding=encoding, delimiter=delimiter, sheet=sheet)
             return self._heal_table(
                 table=table,
+                header_rows=header_rows,
                 schema=resolved_schema,
                 spec=spec,
                 fuzzy_threshold=used_fuzzy,
@@ -283,6 +286,7 @@ class Healer:
         if isinstance(source, RawTable):
             return self._heal_table(
                 table=source,
+                header_rows=header_rows,
                 schema=resolved_schema,
                 spec=spec,
                 fuzzy_threshold=used_fuzzy,
@@ -345,6 +349,7 @@ class Healer:
         self,
         *,
         table: RawTable,
+        header_rows: int,
         schema: TargetSchema,
         spec: HealSpec | None,
         fuzzy_threshold: float,
@@ -356,7 +361,7 @@ class Healer:
         detection = (
             _resolve_header_from_spec(table, spec)
             if spec is not None
-            else detect_header(table, schema)
+            else detect_header(table, schema, header_rows=header_rows)
         )
 
         mapping_result = map_columns(
@@ -394,6 +399,7 @@ class Healer:
             sheet_name=table.sheet_name,
             header_row_index=detection.header_row_index,
             header_source_line=detection.header_source_line,
+            header_rows=spec.header_rows if spec is not None else header_rows,
             source_headers=tuple(detection.headers),
             mappings=tuple(mapping_result.mappings),
             date_order=date_order,
@@ -518,6 +524,7 @@ def heal(
     encoding: str | None = None,
     delimiter: str | None = None,
     sheet: str | int | None = None,
+    header_rows: int = 1,
     fuzzy_threshold: float = 0.78,
     date_order: DateOrder = "auto",
     drop_empty_rows: bool = True,
@@ -535,6 +542,7 @@ def heal(
         encoding=encoding,
         delimiter=delimiter,
         sheet=sheet,
+        header_rows=header_rows,
     )
 
 
