@@ -26,6 +26,7 @@ def test_healspec_roundtrip(tmp_path: Path) -> None:
         columns=(
             ColumnSpec(name="order_id", type=FieldType.INT),
             ColumnSpec(name="amount", type=FieldType.DECIMAL, aliases=("total",)),
+            ColumnSpec(name="tax_rate", type=FieldType.DECIMAL, allow_percent=True),
             ColumnSpec(name="paid_at", type=FieldType.DATE, required=False, nullable=True),
         ),
     )
@@ -56,14 +57,17 @@ def test_normalize_schema_dict_and_columnspec() -> None:
         {
             "id": int,
             "price": {"type": "decimal", "aliases": ["amt"], "min_value": 0},
+            "tax_rate": {"type": "float", "allow_percent": True},
             "note": str | None,
             "active": ColumnSpec(name="ignored_name", type=FieldType.BOOL, required=False),
         }
     )
-    assert schema.column_names == ("id", "price", "note", "active")
+    assert schema.column_names == ("id", "price", "tax_rate", "note", "active")
     assert schema.get("id").type == FieldType.INT
     assert schema.get("price").type == FieldType.DECIMAL
     assert schema.get("price").aliases == ("amt",)
+    assert schema.get("tax_rate").allow_percent is True
+    assert schema.get("price").allow_percent is False
     assert schema.get("note").nullable is True
     assert schema.get("note").required is False
     assert schema.get("active").name == "active"

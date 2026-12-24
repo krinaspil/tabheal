@@ -182,6 +182,54 @@ def test_repair_number_text(raw: str, expected: str) -> None:
     assert repair_number_text(raw) == expected
 
 
+@pytest.mark.parametrize(
+    ("raw", "allow_percent", "expected"),
+    [
+        ("12.5%", False, "12.5%"),
+        ("(3.2%)", False, "-3.2%"),
+        ("12.5%", True, "12.5"),
+        ("-3.2%", True, "-3.2"),
+        ("+0.5%", True, "0.5"),
+        ("(3.2%)", True, "-3.2"),
+        ("( 3.2 % )", True, "-3.2"),
+        (" 12.5 % ", True, "12.5"),
+        ("1,234.5%", True, "1234.5"),
+        ("1.234,56%", True, "1234.56"),
+        ("( 1.234,56 % )", True, "-1234.56"),
+        ("(3.2)%", True, "-3.2"),
+        ("12.5%%", True, "12.5%"),
+        ("%", True, ""),
+        ("(%)", True, "-"),
+    ],
+)
+def test_repair_number_text_percent(raw: str, allow_percent: bool, expected: str) -> None:
+    assert repair_number_text(raw, allow_percent=allow_percent) == expected
+
+
+@pytest.mark.parametrize(
+    ("raw", "field_type", "expected"),
+    [
+        ("12.5%", FieldType.FLOAT, 12.5),
+        ("-3.2%", FieldType.FLOAT, -3.2),
+        ("(3.2%)", FieldType.FLOAT, -3.2),
+        ("12.5%", FieldType.DECIMAL, Decimal("12.5")),
+        ("(3.2%)", FieldType.DECIMAL, Decimal("-3.2")),
+        ("25%", FieldType.INT, 25),
+    ],
+)
+def test_coerce_value_percent_opt_in(
+    raw: str,
+    field_type: FieldType,
+    expected: int | float | Decimal,
+) -> None:
+    pct_spec = ColumnSpec(name="rate", type=field_type, allow_percent=True)
+    assert coerce_value(raw, pct_spec, source_line=2, source_column="Rate") == (expected, None)
+
+    default_spec = ColumnSpec(name="rate", type=field_type)
+    val, err = coerce_value(raw, default_spec, source_line=2, source_column="Rate")
+    assert val is None and err is not None and err.code == "coercion_error"
+
+
 def test_coerce_value_str_and_null_default() -> None:
     spec_strip = ColumnSpec(name="name", type=FieldType.STR, strip=True)
     val, err = coerce_value("  Alice  ", spec_strip, source_line=2, source_column="Name")

@@ -100,6 +100,7 @@ def _column_from_mapping_entry(name: str, spec: Any) -> ColumnSpec:
             min_value=spec.get("min_value"),
             max_value=spec.get("max_value"),
             allowed_values=tuple(allowed) if allowed is not None else None,
+            allow_percent=bool(spec.get("allow_percent", False)),
         )
 
     raise TypeError(f"Unsupported column specification for {name!r}: {spec!r}")
@@ -144,6 +145,7 @@ def _from_dataclass(cls: type[Any]) -> TargetSchema:
                 min_value=meta.get("min_value"),
                 max_value=meta.get("max_value"),
                 allowed_values=tuple(allowed) if allowed is not None else None,
+                allow_percent=bool(meta.get("allow_percent", False)),
             )
         )
 
@@ -196,6 +198,7 @@ def _from_pydantic_model(model_cls: type[Any]) -> TargetSchema:
                 nullable=is_nullable or (not is_required and default_val is None),
                 default=default_val,
                 aliases=deduped_aliases,
+                allow_percent=bool(extra.get("allow_percent", False)),
             )
         )
 

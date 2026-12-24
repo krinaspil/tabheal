@@ -141,7 +141,7 @@ def _normalize_number_separators(body: str) -> str:
     return body
 
 
-def repair_number_text(value: str) -> str:
+def repair_number_text(value: str, *, allow_percent: bool = False) -> str:
     """Strip currency symbols, grouping separators, and accounting parens from number text."""
     text = value.strip()
     if not text:
@@ -151,12 +151,20 @@ def repair_number_text(value: str) -> str:
     text = _CURRENCY_CODE_RE.sub("", text)
     text = text.strip()
 
+    percent_stripped = False
+    if allow_percent and text.endswith("%"):
+        text = text[:-1].strip()
+        percent_stripped = True
+
     negative = False
     if len(text) >= 2 and text.startswith("(") and text.endswith(")"):
         inner = text[1:-1].strip()
         if inner:
             negative = True
             text = inner
+
+    if allow_percent and not percent_stripped and text.endswith("%"):
+        text = text[:-1].strip()
 
     if text.startswith("-"):
         negative = True
@@ -404,7 +412,7 @@ def _make_error(
     )
 
 
-def _coerce_int(raw_value: Any, text: str | None) -> int | None:
+def _coerce_int(raw_value: Any, text: str | None, *, allow_percent: bool = False) -> int | None:
     """Coerce value to int without silent precision loss, or return None."""
     if isinstance(raw_value, bool):
         return None
@@ -421,7 +429,7 @@ def _coerce_int(raw_value: Any, text: str | None) -> int | None:
     if text is None:
         return None
 
-    cleaned = repair_number_text(text)
+    cleaned = repair_number_text(text, allow_percent=allow_percent)
     if not cleaned:
         return None
     try:
@@ -437,7 +445,9 @@ def _coerce_int(raw_value: Any, text: str | None) -> int | None:
     return int(dec)
 
 
-def _coerce_float(raw_value: Any, text: str | None) -> float | None:
+def _coerce_float(
+    raw_value: Any, text: str | None, *, allow_percent: bool = False
+) -> float | None:
     """Coerce value to finite float, or return None."""
     if isinstance(raw_value, bool):
         return None
@@ -447,7 +457,7 @@ def _coerce_float(raw_value: Any, text: str | None) -> float | None:
     if text is None:
         return None
 
-    cleaned = repair_number_text(text)
+    cleaned = repair_number_text(text, allow_percent=allow_percent)
     if not cleaned:
         return None
     try:
@@ -459,7 +469,9 @@ def _coerce_float(raw_value: Any, text: str | None) -> float | None:
     return val
 
 
-def _coerce_decimal(raw_value: Any, text: str | None) -> Decimal | None:
+def _coerce_decimal(
+    raw_value: Any, text: str | None, *, allow_percent: bool = False
+) -> Decimal | None:
     """Coerce value to finite Decimal, or return None."""
     if isinstance(raw_value, bool):
         return None
@@ -474,7 +486,7 @@ def _coerce_decimal(raw_value: Any, text: str | None) -> Decimal | None:
     if text is None:
         return None
 
-    cleaned = repair_number_text(text)
+    cleaned = repair_number_text(text, allow_percent=allow_percent)
     if not cleaned:
         return None
     try:
@@ -562,11 +574,11 @@ def coerce_value(
             rendered = str(raw_value)
             value = rendered.strip() if spec.strip else rendered
     elif spec.type == FieldType.INT:
-        value = _coerce_int(raw_value, text)
+        value = _coerce_int(raw_value, text, allow_percent=spec.allow_percent)
     elif spec.type == FieldType.FLOAT:
-        value = _coerce_float(raw_value, text)
+        value = _coerce_float(raw_value, text, allow_percent=spec.allow_percent)
     elif spec.type == FieldType.DECIMAL:
-        value = _coerce_decimal(raw_value, text)
+        value = _coerce_decimal(raw_value, text, allow_percent=spec.allow_percent)
     elif spec.type == FieldType.BOOL:
         value = _coerce_bool(raw_value, text)
     elif spec.type in (FieldType.DATE, FieldType.DATETIME):
