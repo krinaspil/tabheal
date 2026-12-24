@@ -57,10 +57,13 @@ Use `clevercsv` when you only need CSV dialect sniffing; use `messy-xlsx` when y
 pip install tabheal
 ```
 
-With optional Pydantic v2 schema support:
+Optional extras:
 
 ```bash
-pip install "tabheal[pydantic]"
+pip install "tabheal[pydantic]"  # Pydantic v2 BaseModel schemas
+pip install "tabheal[pandas]"    # pandas DataFrame adapters
+pip install "tabheal[polars]"    # polars DataFrame adapters
+pip install "tabheal[all]"       # pydantic + pandas + polars
 ```
 
 Requires **Python 3.10+**.
@@ -138,6 +141,38 @@ class OrderModel(BaseModel):
 
 
 result = heal("dirty_orders.csv", OrderModel)
+```
+
+---
+
+## DataFrame & Upload Adapters
+
+Heal in-memory `bytes` payloads (such as FastAPI `UploadFile` uploads) with `heal_bytes`, and convert clean or quarantined rows into `pandas` or `polars` DataFrames without adding hard dependencies to core `tabheal`:
+
+```python
+from fastapi import UploadFile
+from tabheal import (
+    heal_bytes,
+    quarantine_to_pandas,
+    quarantine_to_polars,
+    to_pandas,
+    to_polars,
+)
+
+
+async def ingest_upload(file: UploadFile) -> dict[str, int]:
+    payload = await file.read()
+    result = heal_bytes(payload, schema, filename=file.filename, date_order="dmy")
+
+    # Convert clean rows or quarantined rows (with __source_line & __errors) to pandas
+    clean_df = to_pandas(result)
+    bad_df = quarantine_to_pandas(result)
+
+    # Or convert to polars
+    clean_pl = to_polars(result)
+    bad_pl = quarantine_to_polars(result)
+
+    return {"clean": len(clean_df), "quarantined": len(bad_df), "polars_rows": clean_pl.height + bad_pl.height}
 ```
 
 ---
@@ -235,6 +270,30 @@ tabheal replay next_month.csv \
   --quarantine bad_next_month.csv \
   --report report_next_month.json
 ```
+
+---
+
+## Benchmark
+
+Run the reproducible benchmark comparing naive `csv.DictReader (utf-8)` against `tabheal.heal` and `tabheal.replay`:
+
+```bash
+uv run python benchmarks/run_benchmark.py --rows 500
+```
+
+Observed results (`500` data rows per fixture):
+
+| Fixture | Method | Clean Recovered | Bad Quarantined | Outcome | Latency (ms) | Throughput (rows/s) |
+|---|---|---:|---:|---|---:|---:|
+| `vendor_eu_cp1252.csv` | `csv.DictReader (utf-8)` | 0/450 | 0/50 | Crash (`UnicodeDecodeError`) | — | — |
+| `vendor_eu_cp1252.csv` | `tabheal.heal` | 450/450 | 50/50 | OK | 5.82 | 85,885.8 |
+| `vendor_eu_cp1252.csv` | `tabheal.replay` | 450/450 | 50/50 | OK | 4.97 | 100,527.2 |
+| `vendor_in_bom.csv` | `csv.DictReader (utf-8)` | 0/500 | 0/0 | Silently corrupted (`504` rows) | — | — |
+| `vendor_in_bom.csv` | `tabheal.heal` | 500/500 | 0/0 | OK | 5.19 | 96,416.9 |
+| `vendor_in_bom.csv` | `tabheal.replay` | 500/500 | 0/0 | OK | 4.19 | 119,457.6 |
+| `vendor_merged.xlsx` | `csv.DictReader (utf-8)` | 0/500 | 0/0 | Crash | — | — |
+| `vendor_merged.xlsx` | `tabheal.heal` | 500/500 | 0/0 | OK | 23.61 | 21,173.3 |
+| `vendor_merged.xlsx` | `tabheal.replay` | 500/500 | 0/0 | OK | 23.05 | 21,691.7 |
 
 ---
 

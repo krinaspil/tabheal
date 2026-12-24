@@ -1,5 +1,12 @@
 """tabheal: Dirty tabular sanitizer and schema healer with deterministic .heal.json replay."""
 
+from tabheal.adapters import (
+    heal_bytes,
+    quarantine_to_pandas,
+    quarantine_to_polars,
+    to_pandas,
+    to_polars,
+)
 from tabheal.detect import detect_header
 from tabheal.healer import Healer, heal, replay
 from tabheal.ingest import ingest_file, ingest_text
@@ -32,11 +39,16 @@ __all__ = [
     "coerce_value",
     "detect_header",
     "heal",
+    "heal_bytes",
     "ingest_file",
     "ingest_text",
     "map_columns",
     "normalize_schema",
+    "quarantine_to_pandas",
+    "quarantine_to_polars",
     "replay",
+    "to_pandas",
+    "to_polars",
 ]
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"

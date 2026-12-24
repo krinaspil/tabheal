@@ -5,6 +5,19 @@ All notable changes to `tabheal` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2026-12-24
+
+### Added
+
+- **In-memory upload & DataFrame adapters (`tabheal.adapters`):**
+  - `heal_bytes(...)` to heal raw `bytes`/`bytearray` CSV, TSV, and `.xlsx`/`.xlsm` payloads (e.g., FastAPI `UploadFile` or webhook bodies) with optional `filename`, `encoding`, `delimiter`, `sheet`, and `HealSpec` overrides.
+  - `to_pandas(...)` and `quarantine_to_pandas(...)` for lazy `pandas.DataFrame` conversion of clean rows and structured quarantine diagnostics (`__source_line`, `__errors`, plus raw fields).
+  - `to_polars(...)` and `quarantine_to_polars(...)` for lazy `polars.DataFrame` conversion of clean rows and structured quarantine diagnostics.
+- **Optional packaging extras (`pyproject.toml`):**
+  - Added `[pandas]`, `[polars]`, and `[all]` (`pydantic`, `pandas`, `polars`) optional dependency extras.
+- **Reproducible benchmark suite (`benchmarks/run_benchmark.py`):**
+  - Added benchmark comparing naive `csv.DictReader (utf-8)` against `tabheal.heal` and `tabheal.replay` across dirty CP1252 CSV, UTF-8 BOM CSV, and merged-header `.xlsx` fixtures.
+
 ## [0.1.0] - 2026-12-24
 
 ### Added

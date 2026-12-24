@@ -8,7 +8,7 @@ import io
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, BinaryIO
 
 import openpyxl
 
@@ -192,9 +192,14 @@ def _select_worksheet(wb: openpyxl.Workbook, sheet: str | int | None) -> Any:
     raise TypeError(f"Unsupported sheet selector type: {type(sheet).__name__}")
 
 
-def _ingest_excel(path: Path, *, sheet: str | int | None = None) -> RawTable:
+def _ingest_excel(
+    source: Path | BinaryIO,
+    *,
+    sheet: str | int | None = None,
+    source_name: str | None = None,
+) -> RawTable:
     """Load an .xlsx/.xlsm worksheet into a RawTable, propagating merged cell values."""
-    wb = openpyxl.load_workbook(filename=path, read_only=False, data_only=True)
+    wb = openpyxl.load_workbook(filename=source, read_only=False, data_only=True)
     try:
         ws = _select_worksheet(wb, sheet)
         sheet_title = ws.title
@@ -232,12 +237,17 @@ def _ingest_excel(path: Path, *, sheet: str | int | None = None) -> RawTable:
 
         rows = [] if last_non_empty_idx < 0 else rows[: last_non_empty_idx + 1]
 
+        resolved_source = (
+            source_name
+            if source_name is not None
+            else (str(source) if isinstance(source, Path) else None)
+        )
         return RawTable(
             rows=rows,
             encoding="xlsx",
             delimiter=None,
             sheet_name=sheet_title,
-            source_path=str(path),
+            source_path=resolved_source,
         )
     finally:
         wb.close()
