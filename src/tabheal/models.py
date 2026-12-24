@@ -58,6 +58,7 @@ class ColumnSpec:
     min_value: float | None = None
     max_value: float | None = None
     allowed_values: tuple[Any, ...] | None = None
+    allow_percent: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize ColumnSpec to a JSON-compatible dictionary."""
@@ -75,6 +76,7 @@ class ColumnSpec:
             "allowed_values": (
                 list(self.allowed_values) if self.allowed_values is not None else None
             ),
+            "allow_percent": self.allow_percent,
         }
 
     @classmethod
@@ -93,6 +95,7 @@ class ColumnSpec:
             min_value=data.get("min_value"),
             max_value=data.get("max_value"),
             allowed_values=tuple(allowed) if allowed is not None else None,
+            allow_percent=bool(data.get("allow_percent", False)),
         )
 
 
