@@ -43,3 +43,7 @@ htmlcov/
 *.swp
 *.swo
 .DS_Store
+
+# Secrets / local env
+.env
+.env.*
