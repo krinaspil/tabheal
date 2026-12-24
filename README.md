@@ -177,6 +177,17 @@ async def ingest_upload(file: UploadFile) -> dict[str, int]:
 
 ---
 
+### Streamlit upload app
+
+The optional Streamlit example provides a browser-based upload flow without making Streamlit a core dependency:
+
+```bash
+pip install -e ".[streamlit]"
+streamlit run examples/streamlit_upload.py
+```
+
+The app accepts CSV, TSV, and XLSX files, then displays valid rows separately from quarantined rows. Each quarantined record retains its original source line and structured validation errors. See [`examples/streamlit_upload.py`](examples/streamlit_upload.py).
+
 ## Deterministic `.heal.json` Replay
 
 Every `HealResult` includes a serializable `HealSpec` capturing detected encoding, delimiter, sheet name, header row offset, column mappings, date order, and schema. Save it once, inspect or version-control it, and replay it against future drops:
