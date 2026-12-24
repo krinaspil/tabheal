@@ -98,6 +98,12 @@ for bad in result.quarantined_rows:
     print(f"Line {bad.source_line}: {[e.to_dict() for e in bad.errors]}")
 ```
 
+For a merged `Q1` header above `Revenue` and `Cost`, use
+`heal("quarters.xlsx", {"Q1 Revenue": int, "Q1 Cost": int}, header_rows=2)`.
+`detect_header`, `Healer.heal` and `heal_bytes` accept the same option. The header position
+points to the last row of the block, so data and quarantine line numbers stay unchanged.
+Replay uses the saved `header_rows` count; single-row specs omit it and default to `1`.
+
 ### 2. Using a `dataclass` Schema
 
 Field metadata keys (`aliases`, `date_formats`, `min_value`, `max_value`, `allowed_values`, `required`, `nullable`, `strip`) are automatically picked up by `normalize_schema`:

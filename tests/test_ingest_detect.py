@@ -8,6 +8,7 @@ from pathlib import Path
 import openpyxl
 import pytest
 
+from tabheal import heal, replay
 from tabheal.detect import HeaderDetection, detect_header, is_footer_row
 from tabheal.ingest import (
     RawRow,
@@ -154,6 +155,58 @@ def test_ingest_file_xlsx_merged_cells_and_sheets(tmp_path: Path) -> None:
 
     with pytest.raises(FileNotFoundError):
         ingest_file(tmp_path / "does_not_exist.csv")
+
+
+def test_merged_header_rows_and_replay(tmp_path: Path) -> None:
+    path = tmp_path / "quarters.xlsx"
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.append(["Quarterly report"])
+    ws.append(["ID", "Q1", None, "Q2"])
+    ws.merge_cells("A2:A3")
+    ws.merge_cells("B2:C2")
+    ws.merge_cells("D2:E2")
+    ws.append([None, " Revenue ", "Cost", "Revenue", "Cost"])
+    ws.append([1, 20, 12, 30, 15])
+    ws.append([2, 40, 18, 42, "bad"])
+    ws.append(["Total", 60, 30, 72, 24])
+    wb.save(path)
+    wb.close()
+
+    headers = ["ID", "Q1 Revenue", "Q1 Cost", "Q2 Revenue", "Q2 Cost"]
+    table = ingest_file(path)
+    detected = detect_header(table, header_rows=2)
+    assert detected.headers == headers
+    assert (detected.header_row_index, detected.header_source_line) == (2, 3)
+    assert detected.preamble_lines == [1]
+    assert detected.footer_lines == [6]
+
+    result = heal(path, dict.fromkeys(headers, int), header_rows=2)
+    assert result.clean_rows == [
+        {"ID": 1, "Q1 Revenue": 20, "Q1 Cost": 12, "Q2 Revenue": 30, "Q2 Cost": 15}
+    ]
+    assert result.quarantined_rows[0].source_line == 5
+    assert result.quarantined_rows[0].raw_row["Q2 Cost"] == "bad"
+    assert result.spec.source_headers == tuple(headers)
+    assert replay(path, result.spec.save(tmp_path / "quarters.heal.json")) == result
+
+
+@pytest.mark.parametrize("first_row", ["1,bad", "bad,bad"])
+def test_header_rows_do_not_consume_a_dirty_first_record(first_row: str) -> None:
+    table = ingest_text(f"Q1,Q1\nRevenue,Cost\n{first_row}\n3,4\n5,6\n")
+    assert detect_header(table, header_rows=2).headers == ["Q1 Revenue", "Q1 Cost"]
+
+
+def test_ragged_header_rows_preserve_column_positions() -> None:
+    table = ingest_text("Group,,Units\n,Code\n Name , Value ,\nA,42,kg\n", delimiter=",")
+    assert detect_header(table, header_rows=3).headers == ["Group Name", "Code Value", "Units"]
+    assert detect_header(table) == detect_header(table, header_rows=1)
+
+
+@pytest.mark.parametrize("count", [0, -1, 3, True])
+def test_invalid_header_rows(count: int) -> None:
+    with pytest.raises(ValueError, match="header_rows"):
+        detect_header(ingest_text("a,b\n1,2\n"), header_rows=count)
 
 
 def test_detect_header_skips_preamble_and_flags_footers() -> None:
