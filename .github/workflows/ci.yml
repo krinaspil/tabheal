@@ -27,7 +27,7 @@ jobs:
 
       - name: Create virtual environment and install dependencies
         run: |
-          uv venv --python ${{ matrix.python-version }}
+          uv venv --clear --python ${{ matrix.python-version }}
           uv pip install -e ".[pydantic]" pytest ruff build
 
       - name: Run ruff lint check
