@@ -175,6 +175,8 @@ async def ingest_upload(file: UploadFile) -> dict[str, int]:
     return {"clean": len(clean_df), "quarantined": len(bad_df), "polars_rows": clean_pl.height + bad_pl.height}
 ```
 
+A runnable end-to-end FastAPI example lives in [`examples/fastapi_upload.py`](examples/fastapi_upload.py): it accepts an `UploadFile`, heals it in memory with `heal_bytes`, and returns clean rows plus quarantined rows with source line numbers and structured errors, along with the `.heal.json` spec for replay.
+
 ---
 
 ## Deterministic `.heal.json` Replay
