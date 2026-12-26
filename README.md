@@ -249,6 +249,8 @@ Example `schema.json`:
 }
 ```
 
+Add `--dry-run` (also on `tabheal replay`) to print a JSON summary of mappings and counts to stdout without writing any files.
+
 Run `tabheal heal`:
 
 ```bash

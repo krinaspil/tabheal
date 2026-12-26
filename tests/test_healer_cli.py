@@ -507,3 +507,33 @@ def test_cli_xlsx_sheet_and_error_exit_codes(
     capsys.readouterr()
     assert main(["unknown-cmd"]) == 2
     capsys.readouterr()
+
+
+def test_cli_dry_run_skips_writes_for_heal_and_replay(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    schema_path = tmp_path / "schema.json"
+    schema_path.write_text(json.dumps({"id": "int", "amount": "decimal"}), encoding="utf-8")
+    input_csv = tmp_path / "in.csv"
+    input_csv.write_text("id,amount\n1,5\n2,bad\n", encoding="utf-8")
+    spec_path = tmp_path / "spec.heal.json"
+    heal_args = ["heal", str(input_csv), "--schema", str(schema_path)]
+    assert main([*heal_args, "--save-spec", str(spec_path)]) == 0
+    capsys.readouterr()
+
+    out_path = tmp_path / "clean.csv"
+    new_spec = tmp_path / "new.heal.json"
+    code = main([*heal_args, "--dry-run", "--out", str(out_path), "--save-spec", str(new_spec)])
+    summary = json.loads(capsys.readouterr().out)
+    assert code == 0
+    assert summary["dry_run"] is True
+    assert summary["report"]["clean_count"] == 1
+    assert summary["report"]["quarantined_count"] == 1
+    assert {m["target_column"] for m in summary["mappings"]} == {"id", "amount"}
+    assert not out_path.exists()
+    assert not new_spec.exists()
+
+    replay_args = ["replay", str(input_csv), "--spec", str(spec_path), "--dry-run"]
+    assert main([*replay_args, "--out", str(out_path)]) == 0
+    assert json.loads(capsys.readouterr().out)["dry_run"] is True
+    assert not out_path.exists()
