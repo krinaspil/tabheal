@@ -259,7 +259,7 @@ def _build_parser() -> argparse.ArgumentParser:
         "heal",
         help="Ingest, detect headers, map columns, coerce values, and optionally save .heal.json.",
     )
-    heal_parser.add_argument("input", help="Input CSV/TSV/delimited file or .xlsx workbook")
+    heal_parser.add_argument("input", help="Input CSV/TSV/delimited file or .xlsx/.ods workbook")
     heal_parser.add_argument("--schema", required=True, help="Path to target schema JSON file")
     heal_parser.add_argument("--out", help="Output path for clean rows (.csv or .json)")
     heal_parser.add_argument(
@@ -269,7 +269,7 @@ def _build_parser() -> argparse.ArgumentParser:
     heal_parser.add_argument("--report", help="Output path for JSON HealReport summary")
     heal_parser.add_argument("--delimiter", help="Override delimiter (e.g. ',' or '\\t')")
     heal_parser.add_argument("--encoding", help="Override text encoding (e.g. utf-8, cp1252)")
-    heal_parser.add_argument("--sheet", help="Worksheet name or 0-based index for .xlsx files")
+    heal_parser.add_argument("--sheet", help="Sheet name or 0-based index for .xlsx/.ods")
     heal_parser.add_argument(
         "--date-order",
         choices=("auto", "mdy", "dmy", "ymd"),
@@ -292,7 +292,7 @@ def _build_parser() -> argparse.ArgumentParser:
         "replay",
         help="Deterministically replay a saved .heal.json spec against a new input file.",
     )
-    replay_parser.add_argument("input", help="Input CSV/TSV/delimited file or .xlsx workbook")
+    replay_parser.add_argument("input", help="Input CSV/TSV/delimited file or .xlsx/.ods workbook")
     replay_parser.add_argument("--spec", required=True, help="Path to saved .heal.json spec")
     replay_parser.add_argument(
         "--schema", help="Optional target schema JSON file overriding embedded spec schema"
@@ -307,10 +307,10 @@ def _build_parser() -> argparse.ArgumentParser:
         "inspect",
         help="Inspect encoding, delimiter, sheet, header row, preamble/footer, and sample count.",
     )
-    inspect_parser.add_argument("input", help="Input CSV/TSV/delimited file or .xlsx workbook")
+    inspect_parser.add_argument("input", help="Input CSV/TSV/delimited file or .xlsx/.ods workbook")
     inspect_parser.add_argument("--delimiter", help="Override delimiter")
     inspect_parser.add_argument("--encoding", help="Override text encoding")
-    inspect_parser.add_argument("--sheet", help="Worksheet name or 0-based index for .xlsx files")
+    inspect_parser.add_argument("--sheet", help="Sheet name or 0-based index for .xlsx/.ods")
 
     return parser
 

@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import datetime as dt
 from pathlib import Path
+from zipfile import ZipFile
 
 import openpyxl
 import pytest
 
 from tabheal.detect import HeaderDetection, detect_header, is_footer_row
+from tabheal.healer import heal, replay
 from tabheal.ingest import (
     RawRow,
     RawTable,
@@ -99,6 +101,87 @@ def test_ingest_file_text_encodings_and_delimiters(tmp_path: Path) -> None:
     t_cp = ingest_file(cp_csv)
     assert t_cp.encoding == "cp1252"
     assert t_cp.rows[1].cells == ["1", "\u201chello\u201d"]
+
+
+def test_ingest_ods_merged_headers_and_repeated_rows(tmp_path: Path) -> None:
+    path = tmp_path / "orders.ods"
+    with ZipFile(path, "w") as archive:
+        archive.writestr("mimetype", "application/vnd.oasis.opendocument.spreadsheet")
+        archive.writestr(
+            "content.xml",
+            """<office:document-content
+                xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+                xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"
+                xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0">
+              <office:body><office:spreadsheet>
+                <table:table table:name="Summary"/>
+                <table:table table:name="Orders">
+                  <table:table-row table:number-rows-repeated="2"><table:table-cell/>
+                  </table:table-row>
+                  <table:table-header-rows>
+                    <table:table-row>
+                      <table:table-cell table:number-rows-spanned="2"><text:p>ID</text:p>
+                      </table:table-cell>
+                      <table:table-cell table:number-columns-spanned="2">
+                        <text:p>Order <text:span>details</text:span></text:p>
+                      </table:table-cell>
+                      <table:covered-table-cell/>
+                    </table:table-row>
+                    <table:table-row>
+                      <table:covered-table-cell/>
+                      <table:table-cell><text:p>Item</text:p></table:table-cell>
+                      <table:table-cell><text:p>Price</text:p></table:table-cell>
+                    </table:table-row>
+                  </table:table-header-rows>
+                  <table:table-row table:number-rows-repeated="2">
+                    <table:table-cell office:value-type="float" office:value="42"/>
+                    <table:table-cell><text:p>Tea</text:p></table:table-cell>
+                    <table:table-cell office:value-type="float" office:value="2.5">
+                      <text:p>2,50</text:p>
+                    </table:table-cell>
+                    <table:table-cell table:number-columns-repeated="16381"/>
+                  </table:table-row>
+                  <table:table-row table:number-rows-repeated="1048570">
+                    <table:table-cell table:number-columns-repeated="16384"/>
+                  </table:table-row>
+                </table:table>
+              </office:spreadsheet></office:body>
+            </office:document-content>""",
+        )
+
+    assert ingest_file(path).rows == []
+    table = ingest_file(path, sheet="Orders")
+    assert table == ingest_file(path, sheet=1)
+    assert table.encoding == "ods"
+    assert table.delimiter is None
+    assert table.sheet_name == "Orders"
+    assert table.source_path == str(path)
+    assert table.rows == [
+        RawRow(1, []),
+        RawRow(2, []),
+        RawRow(3, ["ID", "Order details", "Order details"]),
+        RawRow(4, ["ID", "Item", "Price"]),
+        RawRow(5, ["42", "Tea", "2.5"]),
+        RawRow(6, ["42", "Tea", "2.5"]),
+    ]
+    with pytest.raises(ValueError, match="not found"):
+        ingest_file(path, sheet="Missing")
+    with pytest.raises(ValueError, match="out of range"):
+        ingest_file(path, sheet=2)
+
+    result = heal(path, {"id": "int", "item": "str", "price": "float"}, sheet=1)
+    assert result.spec.header_source_line == 4
+    assert result.clean_rows == [{"id": 42, "item": "Tea", "price": 2.5}] * 2
+    spec = tmp_path / "orders.heal.json"
+    result.spec.save(spec)
+    assert replay(path, spec).clean_rows == result.clean_rows
+
+
+def test_invalid_ods_reports_the_source(tmp_path: Path) -> None:
+    path = tmp_path / "damaged.ods"
+    path.write_bytes(b"not a workbook")
+    with pytest.raises(ValueError, match="damaged.ods"):
+        ingest_file(path)
 
 
 def test_ingest_file_xlsx_merged_cells_and_sheets(tmp_path: Path) -> None:

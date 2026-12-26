@@ -40,7 +40,7 @@ Use `clevercsv` when you only need CSV dialect sniffing; use `messy-xlsx` when y
 
 ## Key Features
 
-- **Multi-format ingestion:** Reads CSV, TSV, delimited text, and `.xlsx` workbooks (`ingest_file`, `ingest_text`) while preserving exact 1-based `source_line` numbers.
+- **Multi-format ingestion:** Reads CSV, TSV, delimited text, and `.xlsx` and `.ods` workbooks (`ingest_file`, `ingest_text`) while preserving exact 1-based `source_line` numbers.
 - **Header & footer detection:** Skips banner/title preamble rows and flags trailing summary/total rows (`detect_header`, `is_footer_row`).
 - **Deterministic column mapping:** Maps messy source headers to target columns across exact, normalized, alias, and pure-Python fuzzy similarity tiers (`map_columns`).
 - **Stdlib cell repair & coercion:** Normalizes `str`, `int`, `float`, `decimal`, `bool`, `date`, and `datetime` values—handling currency markers, European/US grouping separators, accounting parentheses `(123.45)` -> `-123.45`, multi-format dates, and null sentinels (`""`, `N/A`, `#N/A`, `null`, `-`, `--`, `NaN`).
@@ -234,6 +234,7 @@ An example `.heal.json` file:
 ```bash
 tabheal inspect dirty_orders.csv
 tabheal inspect workbook.xlsx --sheet "Q1 Sales"
+tabheal inspect orders.ods --sheet "Orders"
 ```
 
 ### Heal a file against a JSON schema and save `.heal.json`
