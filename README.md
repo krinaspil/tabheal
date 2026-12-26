@@ -249,6 +249,8 @@ Example `schema.json`:
 }
 ```
 
+`--out` and `--quarantine` pick the format from the extension: `.csv`, `.json`, or `.jsonl`/`.ndjson` (one JSON object per line).
+
 Run `tabheal heal`:
 
 ```bash

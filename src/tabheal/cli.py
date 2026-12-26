@@ -76,10 +76,23 @@ def _ingest_for_cli(
         raise
 
 
+_JSONL_SUFFIXES = (".jsonl", ".ndjson")
+
+
+def _write_jsonl(out_path: Path, records: list[dict[str, Any]]) -> Path:
+    """Write one JSON object per line (UTF-8)."""
+    lines = (json.dumps(rec, ensure_ascii=False, default=_json_default) for rec in records)
+    out_path.write_text("".join(f"{line}\n" for line in lines), encoding="utf-8")
+    return out_path
+
+
 def _write_clean_rows(path: str | Path, result: HealResult) -> Path:
-    """Write clean healed rows to CSV or JSON based on output file extension."""
+    """Write clean healed rows to CSV, JSON, or JSON Lines based on output file extension."""
     out_path = Path(path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
+
+    if out_path.suffix.lower() in _JSONL_SUFFIXES:
+        return _write_jsonl(out_path, result.clean_rows)
 
     if out_path.suffix.lower() == ".json":
         payload = json.dumps(
@@ -108,7 +121,7 @@ def _write_clean_rows(path: str | Path, result: HealResult) -> Path:
 
 
 def _write_quarantined_rows(path: str | Path, result: HealResult) -> Path:
-    """Write quarantined rows with __source_line and __errors to CSV or JSON."""
+    """Write quarantined rows with __source_line and __errors to CSV, JSON, or JSON Lines."""
     out_path = Path(path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -129,6 +142,9 @@ def _write_quarantined_rows(path: str | Path, result: HealResult) -> Path:
                 "__errors": [err.to_dict() for err in qrow.errors],
             }
         )
+
+    if out_path.suffix.lower() in _JSONL_SUFFIXES:
+        return _write_jsonl(out_path, records)
 
     if out_path.suffix.lower() == ".json":
         payload = json.dumps(
@@ -261,9 +277,11 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     heal_parser.add_argument("input", help="Input CSV/TSV/delimited file or .xlsx workbook")
     heal_parser.add_argument("--schema", required=True, help="Path to target schema JSON file")
-    heal_parser.add_argument("--out", help="Output path for clean rows (.csv or .json)")
     heal_parser.add_argument(
-        "--quarantine", help="Output path for quarantined rows (.csv or .json)"
+        "--out", help="Output path for clean rows (.csv, .json, or .jsonl/.ndjson)"
+    )
+    heal_parser.add_argument(
+        "--quarantine", help="Output path for quarantined rows (.csv, .json, or .jsonl/.ndjson)"
     )
     heal_parser.add_argument("--save-spec", help="Output path for deterministic .heal.json spec")
     heal_parser.add_argument("--report", help="Output path for JSON HealReport summary")
@@ -297,9 +315,11 @@ def _build_parser() -> argparse.ArgumentParser:
     replay_parser.add_argument(
         "--schema", help="Optional target schema JSON file overriding embedded spec schema"
     )
-    replay_parser.add_argument("--out", help="Output path for clean rows (.csv or .json)")
     replay_parser.add_argument(
-        "--quarantine", help="Output path for quarantined rows (.csv or .json)"
+        "--out", help="Output path for clean rows (.csv, .json, or .jsonl/.ndjson)"
+    )
+    replay_parser.add_argument(
+        "--quarantine", help="Output path for quarantined rows (.csv, .json, or .jsonl/.ndjson)"
     )
     replay_parser.add_argument("--report", help="Output path for JSON HealReport summary")
 

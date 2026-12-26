@@ -507,3 +507,36 @@ def test_cli_xlsx_sheet_and_error_exit_codes(
     capsys.readouterr()
     assert main(["unknown-cmd"]) == 2
     capsys.readouterr()
+
+
+@pytest.mark.parametrize("suffix", [".jsonl", ".ndjson"])
+def test_cli_heal_jsonl_outputs(tmp_path: Path, suffix: str) -> None:
+    schema_path = tmp_path / "schema.json"
+    schema_path.write_text(
+        json.dumps({"id": "int", "amount": {"type": "decimal"}}), encoding="utf-8"
+    )
+    input_csv = tmp_path / "in.csv"
+    input_csv.write_text("id,amount\n1,$1.50\n2,bad\n3,2\n", encoding="utf-8")
+    out_path = tmp_path / f"clean{suffix}"
+    quarantine_path = tmp_path / f"bad{suffix}"
+
+    code = main(
+        [
+            "heal",
+            str(input_csv),
+            "--schema",
+            str(schema_path),
+            "--out",
+            str(out_path),
+            "--quarantine",
+            str(quarantine_path),
+        ]
+    )
+
+    assert code == 0
+    clean = [json.loads(line) for line in out_path.read_text(encoding="utf-8").splitlines()]
+    assert clean == [{"id": 1, "amount": "1.50"}, {"id": 3, "amount": "2"}]
+    bad = [json.loads(line) for line in quarantine_path.read_text(encoding="utf-8").splitlines()]
+    assert len(bad) == 1
+    assert bad[0]["__source_line"] == 3
+    assert bad[0]["__errors"][0]["column"] == "amount"
