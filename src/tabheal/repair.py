@@ -30,6 +30,8 @@ _CURRENCY_SYMBOL_RE = re.compile(r"[$€£₹¥]")
 _CURRENCY_CODE_RE = re.compile(r"(?<![A-Za-z])(?:CHF|USD|EUR|INR|GBP)(?![A-Za-z])", re.IGNORECASE)
 _SPACE_GROUPED_RE = re.compile(r"^\d{1,3}(?:[\s\xa0\u202f\u2009]\d{3})+(?:[.,]\d+)?$")
 _WHITESPACE_RE = re.compile(r"[\s\xa0\u202f\u2009]+")
+_APOSTROPHE_GROUPED_RE = re.compile(r"^\d{1,3}(?:['\u2019\u02bc]\d{3})+(?:[.,]\d+)?$")
+_APOSTROPHE_RE = re.compile(r"['\u2019\u02bc]")
 
 _US_THOUSANDS_SINGLE_COMMA_RE = re.compile(r"^[1-9]\d{0,2},\d{3}$")
 _US_THOUSANDS_MULTI_COMMA_RE = re.compile(r"^[1-9]\d{0,2}(?:,\d{3}){2,}$")
@@ -102,6 +104,8 @@ def _normalize_number_separators(body: str) -> str:
     """Normalize grouping and decimal separators in an unsigned numeric body string."""
     if _SPACE_GROUPED_RE.fullmatch(body):
         body = _WHITESPACE_RE.sub("", body)
+    elif _APOSTROPHE_GROUPED_RE.fullmatch(body):
+        body = _APOSTROPHE_RE.sub("", body)
 
     has_comma = "," in body
     has_dot = "." in body
