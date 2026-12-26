@@ -175,6 +175,8 @@ async def ingest_upload(file: UploadFile) -> dict[str, int]:
     return {"clean": len(clean_df), "quarantined": len(bad_df), "polars_rows": clean_pl.height + bad_pl.height}
 ```
 
+A complete runnable endpoint that returns clean rows and quarantined line errors is in [`examples/fastapi_upload.py`](examples/fastapi_upload.py).
+
 ---
 
 ## Deterministic `.heal.json` Replay
