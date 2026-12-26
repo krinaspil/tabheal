@@ -1,4 +1,4 @@
-"""Command-line interface for tabheal (`heal`, `replay`, `inspect`)."""
+"""Command-line interface for tabheal (`heal`, `replay`, `inspect`, `init-schema`)."""
 
 from __future__ import annotations
 
@@ -15,7 +15,8 @@ from typing import Any
 from tabheal.detect import detect_header
 from tabheal.healer import heal, replay
 from tabheal.ingest import RawTable, ingest_file
-from tabheal.models import HealResult, TargetSchema
+from tabheal.models import ColumnSpec, FieldType, HealResult, TargetSchema
+from tabheal.repair import coerce_value, is_null_like
 from tabheal.schema import normalize_schema
 
 
@@ -247,6 +248,59 @@ def _cmd_inspect(args: argparse.Namespace) -> int:
     return 0
 
 
+_INFER_ORDER = (FieldType.INT, FieldType.FLOAT, FieldType.DATE, FieldType.BOOL)
+_INFER_SAMPLE_ROWS = 1000
+
+
+def _infer_column_type(values: list[str]) -> FieldType:
+    """Return the first candidate type that every non-null sample value coerces to."""
+    if not values:
+        return FieldType.STR
+    for candidate in _INFER_ORDER:
+        spec = ColumnSpec(name="_", type=candidate)
+        if all(
+            coerce_value(v, spec, source_line=0, source_column="_")[1] is None for v in values
+        ):
+            return candidate
+    return FieldType.STR
+
+
+def _cmd_init_schema(args: argparse.Namespace) -> int:
+    """Handle `tabheal init-schema` subcommand: infer a starter schema JSON from a sample."""
+    table = _ingest_for_cli(
+        args.input,
+        encoding=args.encoding,
+        delimiter=args.delimiter,
+        sheet=args.sheet,
+    )
+    detection = detect_header(table)
+    footer_set = set(detection.footer_lines)
+    data_rows = [
+        row
+        for row in table.rows[detection.header_row_index + 1 :]
+        if row.source_line not in footer_set and any(c.strip() != "" for c in row.cells)
+    ][:_INFER_SAMPLE_ROWS]
+
+    schema: dict[str, Any] = {}
+    for idx, header in enumerate(detection.headers):
+        name = header.strip()
+        if not name or name in schema:
+            continue
+        cells = [row.cells[idx] if idx < len(row.cells) else "" for row in data_rows]
+        values = [c for c in cells if not is_null_like(c)]
+        ftype = _infer_column_type(values).value
+        schema[name] = {"type": ftype, "nullable": True} if len(values) < len(cells) else ftype
+
+    payload = json.dumps(schema, indent=2, ensure_ascii=False) + "\n"
+    if args.output:
+        out_path = Path(args.output)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(payload, encoding="utf-8")
+    else:
+        print(payload, end="")
+    return 0
+
+
 def _build_parser() -> argparse.ArgumentParser:
     """Build the top-level CLI argument parser."""
     parser = argparse.ArgumentParser(
@@ -303,6 +357,16 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     replay_parser.add_argument("--report", help="Output path for JSON HealReport summary")
 
+    init_parser = subparsers.add_parser(
+        "init-schema",
+        help="Infer a starter schema JSON (column names and types) from a sample file.",
+    )
+    init_parser.add_argument("input", help="Sample CSV/TSV/delimited file or .xlsx workbook")
+    init_parser.add_argument("-o", "--output", help="Output path for schema JSON (default: stdout)")
+    init_parser.add_argument("--delimiter", help="Override delimiter")
+    init_parser.add_argument("--encoding", help="Override text encoding")
+    init_parser.add_argument("--sheet", help="Worksheet name or 0-based index for .xlsx files")
+
     inspect_parser = subparsers.add_parser(
         "inspect",
         help="Inspect encoding, delimiter, sheet, header row, preamble/footer, and sample count.",
@@ -330,6 +394,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _cmd_replay(args)
         if args.command == "inspect":
             return _cmd_inspect(args)
+        if args.command == "init-schema":
+            return _cmd_init_schema(args)
         parser.print_help(sys.stderr)
         return 2
     except (FileNotFoundError, ValueError, TypeError, json.JSONDecodeError, OSError) as exc:
