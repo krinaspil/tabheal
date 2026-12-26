@@ -507,3 +507,37 @@ def test_cli_xlsx_sheet_and_error_exit_codes(
     capsys.readouterr()
     assert main(["unknown-cmd"]) == 2
     capsys.readouterr()
+
+
+def test_cli_init_schema_infers_types_and_feeds_heal(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    sample = tmp_path / "sample.csv"
+    sample.write_text(
+        "Vendor Report\n"
+        "id,name,price,joined,active,note\n"
+        "1,Alice,10.50,2025-12-25,true,\n"
+        "2,Bob,3,2025-12-26,false,hi\n",
+        encoding="utf-8",
+    )
+    schema_path = tmp_path / "out" / "schema.json"
+
+    assert main(["init-schema", str(sample), "-o", str(schema_path)]) == 0
+    schema = json.loads(schema_path.read_text(encoding="utf-8"))
+    assert schema == {
+        "id": "int",
+        "name": "str",
+        "price": "float",
+        "joined": "date",
+        "active": "bool",
+        "note": {"type": "str", "nullable": True},
+    }
+
+    clean_path = tmp_path / "clean.json"
+    code = main(["heal", str(sample), "--schema", str(schema_path), "--out", str(clean_path)])
+    assert code == 0
+    assert len(json.loads(clean_path.read_text(encoding="utf-8"))) == 2
+    capsys.readouterr()
+
+    assert main(["init-schema", str(sample)]) == 0
+    assert json.loads(capsys.readouterr().out) == schema

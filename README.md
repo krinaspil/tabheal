@@ -236,6 +236,14 @@ tabheal inspect dirty_orders.csv
 tabheal inspect workbook.xlsx --sheet "Q1 Sales"
 ```
 
+### Infer a starter schema from a sample file
+
+```bash
+tabheal init-schema sample.csv -o schema.json
+```
+
+Types (`int`, `float`, `date`, `bool`, otherwise `str`) are inferred from the detected data rows; columns with blanks get `"nullable": true`. The output works directly with `tabheal heal --schema`.
+
 ### Heal a file against a JSON schema and save `.heal.json`
 
 Example `schema.json`:
