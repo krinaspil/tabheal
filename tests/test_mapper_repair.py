@@ -182,6 +182,41 @@ def test_repair_number_text(raw: str, expected: str) -> None:
     assert repair_number_text(raw) == expected
 
 
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("12.5%", "12.5"),
+        ("-3.2%", "-3.2"),
+        ("(3.2%)", "-3.2"),
+        ("12.5 %", "12.5"),
+        ("+7%", "7"),
+        ("1,234.5%", "1234.5"),
+        ("12.5", "12.5"),
+    ],
+)
+def test_repair_number_text_percent(raw: str, expected: str) -> None:
+    assert repair_number_text(raw, percent=True) == expected
+
+
+def test_repair_number_text_keeps_percent_by_default() -> None:
+    assert repair_number_text("12.5%") == "12.5%"
+
+
+@pytest.mark.parametrize(
+    ("field_type", "raw", "expected"),
+    [
+        (FieldType.FLOAT, "12.5%", 12.5),
+        (FieldType.DECIMAL, "(3.2%)", Decimal("-3.2")),
+        (FieldType.INT, "40%", 40),
+    ],
+)
+def test_coerce_value_percent_opt_in(field_type: FieldType, raw: str, expected: object) -> None:
+    on = ColumnSpec(name="rate", type=field_type, percent=True)
+    off = ColumnSpec(name="rate", type=field_type)
+    assert coerce_value(raw, on, source_line=2, source_column="rate") == (expected, None)
+    assert coerce_value(raw, off, source_line=2, source_column="rate")[1] is not None
+
+
 def test_coerce_value_str_and_null_default() -> None:
     spec_strip = ColumnSpec(name="name", type=FieldType.STR, strip=True)
     val, err = coerce_value("  Alice  ", spec_strip, source_line=2, source_column="Name")
