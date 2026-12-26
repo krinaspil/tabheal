@@ -1,14 +1,16 @@
-"""Tabular data ingestion for CSV/TSV/delimited text and .xlsx/.xlsm workbooks."""
+"""Tabular data ingestion for CSV/TSV/delimited text and Excel or OpenDocument workbooks."""
 
 from __future__ import annotations
 
 import csv
 import datetime as dt
 import io
+import xml.etree.ElementTree as ET
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, BinaryIO
+from zipfile import BadZipFile, ZipFile
 
 import openpyxl
 
@@ -26,7 +28,7 @@ class RawRow:
 
 @dataclass(frozen=True, slots=True)
 class RawTable:
-    """Uniform raw representation of an ingested delimited text or Excel worksheet."""
+    """Uniform raw representation of an ingested delimited text or spreadsheet."""
 
     rows: list[RawRow]
     encoding: str
@@ -163,31 +165,29 @@ def _stringify_cell(value: Any) -> str:
     return str(value)
 
 
-def _select_worksheet(wb: openpyxl.Workbook, sheet: str | int | None) -> Any:
-    """Resolve worksheet by name, 0-based index, or active sheet."""
-    if sheet is None:
-        if wb.active is not None:
-            return wb.active
-        if wb.worksheets:
-            return wb.worksheets[0]
+def _sheet_index(names: list[str], sheet: str | int | None) -> int:
+    """Resolve a name or zero-based worksheet number."""
+    if not names:
         raise ValueError("Workbook contains no worksheets")
+    if sheet is None:
+        return 0
 
     if isinstance(sheet, bool):
         raise TypeError("Sheet selector must be str, int, or None, not bool")
 
     if isinstance(sheet, int):
-        if not 0 <= sheet < len(wb.worksheets):
+        if not 0 <= sheet < len(names):
             raise ValueError(
-                f"Worksheet index {sheet} out of range (0..{len(wb.worksheets) - 1})"
+                f"Worksheet index {sheet} out of range (0..{len(names) - 1})"
             )
-        return wb.worksheets[sheet]
+        return sheet
 
     if isinstance(sheet, str):
-        if sheet not in wb.sheetnames:
+        if sheet not in names:
             raise ValueError(
-                f"Worksheet {sheet!r} not found; available sheets: {wb.sheetnames}"
+                f"Worksheet {sheet!r} not found; available sheets: {names}"
             )
-        return wb[sheet]
+        return names.index(sheet)
 
     raise TypeError(f"Unsupported sheet selector type: {type(sheet).__name__}")
 
@@ -201,7 +201,10 @@ def _ingest_excel(
     """Load an .xlsx/.xlsm worksheet into a RawTable, propagating merged cell values."""
     wb = openpyxl.load_workbook(filename=source, read_only=False, data_only=True)
     try:
-        ws = _select_worksheet(wb, sheet)
+        if sheet is None and wb.active is not None:
+            ws = wb.active
+        else:
+            ws = wb.worksheets[_sheet_index([ws.title for ws in wb.worksheets], sheet)]
         sheet_title = ws.title
 
         merged_values: dict[tuple[int, int], Any] = {}
@@ -253,6 +256,83 @@ def _ingest_excel(
         wb.close()
 
 
+_ODS_TABLE = "{urn:oasis:names:tc:opendocument:xmlns:table:1.0}"
+_ODS_OFFICE = "{urn:oasis:names:tc:opendocument:xmlns:office:1.0}"
+_ODS_TEXT = "{urn:oasis:names:tc:opendocument:xmlns:text:1.0}"
+
+
+def _ods_value(cell: ET.Element) -> str:
+    # Use the stored value in preference to a locale-specific display format.
+    for attr in ("value", "date-value", "time-value", "boolean-value", "string-value"):
+        value = cell.get(_ODS_OFFICE + attr)
+        if value is not None:
+            return value
+    return "\n".join("".join(p.itertext()) for p in cell.findall(_ODS_TEXT + "p"))
+
+
+def _ods_count(node: ET.Element, attr: str, limit: int) -> int:
+    count = int(node.get(_ODS_TABLE + attr, "1"))
+    if not 1 <= count <= limit:
+        raise ValueError(f"Invalid ODS {attr}: {count}")
+    return count
+
+
+def _ods_rows(table: ET.Element) -> list[RawRow]:
+    rows: list[RawRow] = []
+    line = 1
+    expanded_cells = 0
+    # Column -> (last covered row, value). Covered cells occupy their own XML slots.
+    merged: dict[int, tuple[int, str]] = {}
+    for row in table.iter(_ODS_TABLE + "table-row"):
+        repeat = _ods_count(row, "number-rows-repeated", 1_048_576 - line + 1)
+        cells: list[str] = []
+        column = 0
+        for cell in row:
+            if cell.tag not in (_ODS_TABLE + "table-cell", _ODS_TABLE + "covered-table-cell"):
+                continue
+            count = _ods_count(cell, "number-columns-repeated", 16_384 - column)
+            if cell.tag == _ODS_TABLE + "covered-table-cell":
+                for index in range(column, column + count):
+                    end, value = merged.get(index, (0, ""))
+                    if line <= end and value:
+                        cells.extend([""] * (index - len(cells)))
+                        cells.append(value)
+            else:
+                value = _ods_value(cell)
+                if value:
+                    cells.extend([""] * (column - len(cells)))
+                    cells.extend([value] * count)
+                    width = _ods_count(cell, "number-columns-spanned", 16_384)
+                    height = _ods_count(cell, "number-rows-spanned", 1_048_576)
+                    if width > 1 or height > 1:
+                        for index in range(column, column + width):
+                            merged[index] = (line + height - 1, value)
+            column += count
+
+        # Calc can repeat empty cells and rows all the way to the sheet boundary.
+        # Materialize gaps only when there is another non-empty row after them.
+        if any(value.strip() for value in cells):
+            expanded_cells += len(cells) * repeat
+            if expanded_cells > 10_000_000:
+                raise ValueError("ODS sheet expands to more than 10 million cells")
+            rows.extend(RawRow(i, []) for i in range(len(rows) + 1, line))
+            rows.extend(RawRow(i, cells.copy()) for i in range(line, line + repeat))
+        line += repeat
+    return rows
+
+
+def _ingest_ods(path: Path, sheet: str | int | None) -> RawTable:
+    try:
+        with ZipFile(path) as archive, archive.open("content.xml") as content:
+            root = ET.parse(content).getroot()
+    except (BadZipFile, KeyError, ET.ParseError) as exc:
+        raise ValueError(f"Cannot read ODS content.xml in {path}") from exc
+    tables = root.findall(f"{_ODS_OFFICE}body/{_ODS_OFFICE}spreadsheet/{_ODS_TABLE}table")
+    names = [table.get(_ODS_TABLE + "name", "") for table in tables]
+    index = _sheet_index(names, sheet)
+    return RawTable(_ods_rows(tables[index]), "ods", None, names[index], str(path))
+
+
 def ingest_file(
     path: str | Path,
     *,
@@ -260,13 +340,16 @@ def ingest_file(
     delimiter: str | None = None,
     sheet: str | int | None = None,
 ) -> RawTable:
-    """Load a CSV/TSV/delimited file or .xlsx/.xlsm workbook into a RawTable."""
+    """Load a CSV/TSV/delimited file or Excel/OpenDocument workbook into a RawTable."""
     file_path = Path(path)
     if not file_path.exists():
         raise FileNotFoundError(f"Input file not found: {file_path}")
 
     if file_path.suffix.lower() in _EXCEL_SUFFIXES:
         return _ingest_excel(file_path, sheet=sheet)
+
+    if file_path.suffix.lower() == ".ods":
+        return _ingest_ods(file_path, sheet)
 
     raw_bytes = file_path.read_bytes()
     used_encoding = encoding if encoding is not None else detect_encoding(raw_bytes)

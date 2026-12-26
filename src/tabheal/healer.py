@@ -325,7 +325,7 @@ class Healer:
 
         replay_encoding = (
             loaded_spec.encoding
-            if loaded_spec.encoding not in ("xlsx", "python", "")
+            if loaded_spec.encoding not in ("xlsx", "ods", "python", "")
             else None
         )
         replay_date_order = _validate_date_order(loaded_spec.date_order)
