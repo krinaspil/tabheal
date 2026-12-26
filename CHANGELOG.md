@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`--max-quarantine-ratio`:** `tabheal heal` and `tabheal replay` exit with code 1 and a stderr message when quarantined rows exceed the given fraction (0.0 to 1.0) of evaluated data rows.
+
 - **In-memory upload & DataFrame adapters (`tabheal.adapters`):**
   - `heal_bytes(...)` to heal raw `bytes`/`bytearray` CSV, TSV, and `.xlsx`/`.xlsm` payloads (e.g., FastAPI `UploadFile` or webhook bodies) with optional `filename`, `encoding`, `delimiter`, `sheet`, and `HealSpec` overrides.
   - `to_pandas(...)` and `quarantine_to_pandas(...)` for lazy `pandas.DataFrame` conversion of clean rows and structured quarantine diagnostics (`__source_line`, `__errors`, plus raw fields).

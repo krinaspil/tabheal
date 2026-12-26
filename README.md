@@ -249,6 +249,8 @@ Example `schema.json`:
 }
 ```
 
+Add `--max-quarantine-ratio 0.05` (also on `tabheal replay`) to exit with code 1 when more than 5% of evaluated data rows are quarantined.
+
 Run `tabheal heal`:
 
 ```bash

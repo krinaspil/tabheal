@@ -39,6 +39,17 @@ def _format_csv_value(val: Any) -> Any:
     return val
 
 
+def _ratio_type(raw: str) -> float:
+    """argparse type for a float in the inclusive range 0.0..1.0."""
+    try:
+        value = float(raw)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"invalid ratio {raw!r}") from None
+    if not 0.0 <= value <= 1.0:
+        raise argparse.ArgumentTypeError(f"ratio must be between 0.0 and 1.0, got {raw}")
+    return value
+
+
 def _normalize_delimiter(delimiter: str | None) -> str | None:
     """Convert CLI escape sequences such as '\\t' into literal delimiter characters."""
     if delimiter is None:
@@ -187,6 +198,18 @@ def _emit_heal_outputs(args: argparse.Namespace, result: HealResult) -> int:
         f"{result.report.quarantined_count} quarantined row(s) "
         f"({result.report.data_rows_evaluated}/{result.report.total_rows_read} rows)."
     )
+
+    max_ratio = getattr(args, "max_quarantine_ratio", None)
+    evaluated = result.report.data_rows_evaluated
+    if max_ratio is not None and evaluated > 0:
+        ratio = result.report.quarantined_count / evaluated
+        if ratio > max_ratio:
+            print(
+                f"error: Quarantine ratio {ratio:.4f} ({result.report.quarantined_count}/"
+                f"{evaluated}) exceeds --max-quarantine-ratio {max_ratio}",
+                file=sys.stderr,
+            )
+            return 1
     return 0
 
 
@@ -267,6 +290,11 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     heal_parser.add_argument("--save-spec", help="Output path for deterministic .heal.json spec")
     heal_parser.add_argument("--report", help="Output path for JSON HealReport summary")
+    heal_parser.add_argument(
+        "--max-quarantine-ratio",
+        type=_ratio_type,
+        help="Exit with code 1 if quarantined/evaluated data rows exceeds this ratio (0.0 to 1.0)",
+    )
     heal_parser.add_argument("--delimiter", help="Override delimiter (e.g. ',' or '\\t')")
     heal_parser.add_argument("--encoding", help="Override text encoding (e.g. utf-8, cp1252)")
     heal_parser.add_argument("--sheet", help="Worksheet name or 0-based index for .xlsx files")
@@ -302,6 +330,11 @@ def _build_parser() -> argparse.ArgumentParser:
         "--quarantine", help="Output path for quarantined rows (.csv or .json)"
     )
     replay_parser.add_argument("--report", help="Output path for JSON HealReport summary")
+    replay_parser.add_argument(
+        "--max-quarantine-ratio",
+        type=_ratio_type,
+        help="Exit with code 1 if quarantined/evaluated data rows exceeds this ratio (0.0 to 1.0)",
+    )
 
     inspect_parser = subparsers.add_parser(
         "inspect",

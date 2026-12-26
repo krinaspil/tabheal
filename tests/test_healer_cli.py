@@ -507,3 +507,26 @@ def test_cli_xlsx_sheet_and_error_exit_codes(
     capsys.readouterr()
     assert main(["unknown-cmd"]) == 2
     capsys.readouterr()
+
+
+def test_cli_max_quarantine_ratio(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    schema_path = tmp_path / "schema.json"
+    schema_path.write_text(json.dumps({"id": "int"}), encoding="utf-8")
+    input_csv = tmp_path / "in.csv"
+    input_csv.write_text("id\n1\n2\nbad\nbad\n", encoding="utf-8")
+    spec_path = tmp_path / "spec.heal.json"
+    base = ["heal", str(input_csv), "--schema", str(schema_path)]
+    assert main([*base, "--save-spec", str(spec_path)]) == 0
+    capsys.readouterr()
+
+    assert main([*base, "--max-quarantine-ratio", "0.5"]) == 0
+    capsys.readouterr()
+
+    assert main([*base, "--max-quarantine-ratio", "0.25"]) == 1
+    assert "exceeds --max-quarantine-ratio 0.25" in capsys.readouterr().err
+
+    replay = ["replay", str(input_csv), "--spec", str(spec_path)]
+    assert main([*replay, "--max-quarantine-ratio", "0.25"]) == 1
+    capsys.readouterr()
+
+    assert main([*base, "--max-quarantine-ratio", "1.5"]) == 2
