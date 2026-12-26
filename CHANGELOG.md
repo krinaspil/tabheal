@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`--dry-run`:** `tabheal heal` and `tabheal replay` print a JSON summary (mappings and report) to stdout and skip all file writes.
+
 - **In-memory upload & DataFrame adapters (`tabheal.adapters`):**
   - `heal_bytes(...)` to heal raw `bytes`/`bytearray` CSV, TSV, and `.xlsx`/`.xlsm` payloads (e.g., FastAPI `UploadFile` or webhook bodies) with optional `filename`, `encoding`, `delimiter`, `sheet`, and `HealSpec` overrides.
   - `to_pandas(...)` and `quarantine_to_pandas(...)` for lazy `pandas.DataFrame` conversion of clean rows and structured quarantine diagnostics (`__source_line`, `__errors`, plus raw fields).

@@ -168,6 +168,15 @@ def _write_report(path: str | Path, result: HealResult) -> Path:
 
 def _emit_heal_outputs(args: argparse.Namespace, result: HealResult) -> int:
     """Persist requested CLI artifacts and return appropriate exit code."""
+    if getattr(args, "dry_run", False):
+        summary = {
+            "dry_run": True,
+            "mappings": [m.to_dict() for m in result.spec.mappings],
+            "report": result.report.to_dict(),
+        }
+        print(json.dumps(summary, indent=2, ensure_ascii=False, default=_json_default))
+        return 1 if result.report.missing_required_columns else 0
+
     if getattr(args, "out", None):
         _write_clean_rows(args.out, result)
     if getattr(args, "quarantine", None):
@@ -267,6 +276,11 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     heal_parser.add_argument("--save-spec", help="Output path for deterministic .heal.json spec")
     heal_parser.add_argument("--report", help="Output path for JSON HealReport summary")
+    heal_parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Print a JSON summary (mappings and report) to stdout and skip all file writes",
+    )
     heal_parser.add_argument("--delimiter", help="Override delimiter (e.g. ',' or '\\t')")
     heal_parser.add_argument("--encoding", help="Override text encoding (e.g. utf-8, cp1252)")
     heal_parser.add_argument("--sheet", help="Worksheet name or 0-based index for .xlsx files")
@@ -302,6 +316,11 @@ def _build_parser() -> argparse.ArgumentParser:
         "--quarantine", help="Output path for quarantined rows (.csv or .json)"
     )
     replay_parser.add_argument("--report", help="Output path for JSON HealReport summary")
+    replay_parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Print a JSON summary (mappings and report) to stdout and skip all file writes",
+    )
 
     inspect_parser = subparsers.add_parser(
         "inspect",
