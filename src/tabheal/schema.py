@@ -100,6 +100,7 @@ def _column_from_mapping_entry(name: str, spec: Any) -> ColumnSpec:
             min_value=spec.get("min_value"),
             max_value=spec.get("max_value"),
             allowed_values=tuple(allowed) if allowed is not None else None,
+            percent=bool(spec.get("percent", False)),
         )
 
     raise TypeError(f"Unsupported column specification for {name!r}: {spec!r}")
@@ -144,6 +145,7 @@ def _from_dataclass(cls: type[Any]) -> TargetSchema:
                 min_value=meta.get("min_value"),
                 max_value=meta.get("max_value"),
                 allowed_values=tuple(allowed) if allowed is not None else None,
+                percent=bool(meta.get("percent", False)),
             )
         )
 

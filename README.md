@@ -100,7 +100,7 @@ for bad in result.quarantined_rows:
 
 ### 2. Using a `dataclass` Schema
 
-Field metadata keys (`aliases`, `date_formats`, `min_value`, `max_value`, `allowed_values`, `required`, `nullable`, `strip`) are automatically picked up by `normalize_schema`:
+Field metadata keys (`aliases`, `date_formats`, `min_value`, `max_value`, `allowed_values`, `required`, `nullable`, `strip`, `percent`) are automatically picked up by `normalize_schema`:
 
 ```python
 from dataclasses import dataclass, field
